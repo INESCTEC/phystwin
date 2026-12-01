@@ -66,13 +66,6 @@ constexpr int    kCsvDecimateTicks     = 50;          // 50 ticks @ 50Hz = 1 Hz 
 constexpr int    kSnapshotMaxSamples   = 6000;        // rolling buffer ~100 min @ 1 Hz
 constexpr int    kHttpPort             = 8000;        // porta da UI
 
-//  ECG (Lead III) — buffer dedicado, NAO decimado.
-// O QRS tem duracao tipica de 80-100 ms; para revelar a sua morfologia
-// precisamos de f_amostragem >> 1/0.08 Hz ~ 12.5 Hz (Nyquist). Amostrar ao
-// mesmo ritmo dos restantes parametros (1 Hz, ver kCsvDecimateTicks) daria
-// aliasing total: o "traçado" seria ruido, sem qualquer semelhanca com um
-// ECG. Por isso a Lead III é gravada em CADA tick do motor (kEngineHz=50Hz,
-// dt=20ms), muito acima do minimo de Nyquist para o complexo QRS.
 constexpr int    kEcgBufferSeconds     = 10;
 constexpr int    kEcgBufferMaxSamples  = static_cast<int>(kEngineHz) * kEcgBufferSeconds; // 50Hz*8s=400
 
@@ -176,15 +169,12 @@ private:
 };
 
 
-//  Amostra de forma de onda do ECG (full engine rate, NAO decimada)
+//  Amostra de forma de onda do ECG 
 struct EcgSample {
   double t_s = 0.0;   // tempo de simulacao, segundos
   double mV  = 0.0;   // Lead III (unico lead com dado real no BioGears — ver ECG.cpp)
 };
 
-// Buffer circular de alta resolucao para a forma de onda do ECG. Ver o
-// comentario junto a kEcgBufferMaxSamples para a justificacao (Nyquist) de
-// por que este buffer nao pode partilhar a decimacao 1 Hz do Snapshot.
 class EcgBuffer {
 public:
   void push(const EcgSample& s) {
@@ -487,12 +477,7 @@ static double get_metabolic_equivalent(PhysiologyEngine& bg, double weight_kg) {
 }
 
 
-//  ECG, Lead III, potencial eletrico instantaneo (mV).
-// Nota: esta funcao devolve UMA amostra por chamada — quando usada atraves
-// do catalogo kParamCatalog (1 Hz, ver kCsvDecimateTicks) serve para CSV/MQTT
-// como valor pontual, mas NAO reconstroi a morfologia do QRS (ver
-// kEcgBufferMaxSamples). A forma de onda propriamente dita e servida por
-// /ecg, alimentada por g_ecg_buffer a kEngineHz.
+//  ECG, Lead III
 static double get_ecg_lead3_mV(PhysiologyEngine& bg) {
   const auto* ecg = bg.GetElectroCardioGram();
   if (ecg == nullptr) return std::nan("");
@@ -624,12 +609,12 @@ static const std::vector<ParamDef> kParamCatalog = {
    })},
 };
 
-// DIARY — Rotina de 24h programavel que cicla indefinidamente
+// DIARY 
 
 struct DiaryEntry {
-  int         start_min = 0;          // [0, 1439] minutos desde meia-noite
-  int         end_min   = 0;          // 0 = sem fim explicito (até ao próximo bloco)
-  std::string action    = "baseline"; // "baseline","run","cycle","exercise","stress","cft","sleep"
+  int         start_min = 0;          
+  int         end_min   = 0;         
+  std::string action    = "baseline"; 
   double      param1    = 0.0;        
   double      param2    = 0.0;        
 
@@ -825,24 +810,6 @@ static void diary_stop_all(PhysiologyEngine& bg, ActiveActions& act) {
   act.sleep.clear();
 }
 
-//  Aplica o bloco new_idx do diary (ou baseline se new_idx == -1).
-//
-//  NOTA sobre refeicoes (meal) e sleep-off safety guard
-//  ----------------------------------------------------
-//  O BioGears consome substratos metabolicos (glucose, glicogenio, sodio) continuamente.
-//  Em simulacoes longas (>2-3 h) sem ConsumeNutrients, os depositos depletam-se e o
-//  paciente entra em hipoglicemia / choque antes de qualquer exercicio.
-//
-//  Por isso:
-//    1. A accao "meal" chama apply_meal() com parametros configurados pelo utilizador
-//       (param1 = carb_g, param2 = protein_g; fat/Na/H2O com defaults razoaveis).
-//    2. Ao sair do sleep (i.e., o bloco ANTERIOR era sleep e o novo nao e),
-//       injecta-se automaticamente um "pequeno-almoco de seguranca" (70 g carb,
-//       20 g fat, 20 g protein, 0.5 g Na, 0.35 L H2O) para repor os depositos,
-//       salvo se o novo bloco ja e "meal" (evita duplicacao).
-//
-//  Referencia nutritiva: FullDay.xml do BioGears (Scenarios/Miscellaneous/).
-
 static bool g_diary_prev_was_sleep = false;  // track para o sleep-off guard
 
 static void diary_apply_block(int new_idx, const std::vector<DiaryEntry>& blocks,
@@ -1027,9 +994,6 @@ static void apply_exercise_params_cfg_for_patient(const std::string& patient_xml
   }
 }
 
-//  MQTT minimal client (TCP)
-//  A priori tem que ser localhost, rede INESC bloqueia port 1883
-// O broker HiveMQ resolve a questão, é rede pública MAS funciona bem
 
 namespace mqtt_impl {
 
@@ -1095,10 +1059,6 @@ static bool recv_exactly(int fd, uint8_t* buf, size_t n, int timeout_ms = 4000) 
 
 // Conexao TCP + MQTT 
 
-// Abre conexão TCP com timeout controlado.
-// timeout_s: segundos maximos de espera pelo connect (10 s).
-// Retorna fd válido em caso de sucesso, ou então -1 em caso de erro.
-
 static int tcp_connect_fd(const std::string& host, int port, int timeout_s = 10) {
   struct addrinfo hints{}, *res = nullptr;
   hints.ai_family   = AF_UNSPEC;
@@ -1146,11 +1106,7 @@ static int tcp_connect_fd(const std::string& host, int port, int timeout_s = 10)
   return fd;
 }
 
-// WebSocket helpers — MQTT over WebSocket (RFC 6455)
-// Permite contornar firewalls que bloqueiam a porta 1883.
-// Broker: test.mosquitto.org:8080 (ws) ou :8081 (wss, nao suportado aqui)
 
-// Envia um frame WebSocket binario com masking obrigatorio (cliente → servidor)
 static bool ws_send_frame(int fd, const uint8_t* data, size_t len) {
   std::vector<uint8_t> frame;
   // Byte 0: FIN=1, RSV=000, Opcode=0010 (binary)
@@ -1302,10 +1258,6 @@ static void do_mqtt_disconnect(int fd, bool use_ws = false) {
   else        send_all(fd, disc, 2);
 }
 
-// API pública
-
-// Conecta ao broker e inicia publishing.
-// Retorna string vazia em caso de sucesso ou mensagem de erro.
 
 static std::string start(const std::string& broker, int port,
                           const std::string& topic, const std::string& client_id,
@@ -1376,7 +1328,6 @@ static void publish(const std::string& payload) {
 
 }  
 
-//  Dispatcher de comandos textuais
 
 //      exercise <intensity> [for <dur_s>]
 //      run      <speed_m/s> <incline>       [for <dur_s>]
@@ -1411,8 +1362,6 @@ static void cancel_scheduled(const std::string& kind) {
       g_scheduled.end());
 }
 
-//  Substitui o "clear_stress" abrupto por um decay exponencial:
-//  sev(t) = sev_now * exp(-(t - t_now) / kStressDecayTau_s)
 
 static void start_stress_decay(double sev_start) {
   if (sev_start <= kStressFloor) return;

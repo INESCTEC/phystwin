@@ -1,109 +1,87 @@
-Overview
-==========
+# PhysTwin
 
-BioGears® source code is hosted here and will be developed through this public repository to encourage community facing development. In addition, we also support official stable releases. Our latest deployment (found under releases) is still in a beta phase, and is intended to be an intermediate release to showcase the capabilities of the BioGears® Physiology Engine. The current version of the software includes examples of all types of engine interfaces, but does not include all of the functionality or physiologic systems that will be present in the final product. This version of the software is meant to elicit feedback and enhance community involvement in establishing end product expectations.
+PhysTwin is a modified [BioGears®](https://github.com/BioGearsEngine/core) physiology engine for **non-clinical scenarios**: exercise, cold face test, acute stress and sleep. Exercise heart-rate kinetics are personalized from recorded data, and the engine runs in real time behind a browser UI.
 
+Developed in the MSc thesis *Human physiological simulator: Towards a personalized digital-twin human simulator for different scenarios* (Lucas Teixeira, Engineering Physics).
 
-What is BioGears®
-------------------
-BioGears® is a C++ based, open source, multi-platform (Windows, Mac, and Linux), comprehensive human physiology engine that will drive medical education, research, and training technologies. BioGears enables accurate and consistent physiology simulation across the medical community. The engine can be used as a standalone application or integrated with simulators, sensor interfaces, and models of all fidelities.
+## What changed from BioGears
 
-BioGears high-level objectives
---------------------------------
-* Create a publicly available physiology research platform that enables accurate and consistent simulated physiology across training applications
-* Lower the barrier to create medical training content
-* Engage the community to develop and extend physiology models
-* Meet the training needs of the military
-* Expand the body of knowledge regarding the use of simulated physiology for medical education
+| Component | Change |
+|---|---|
+| `Nervous.cpp` | HR rise (first order, rate `k_rise`) and bi-exponential recovery (`tau1`, `tau2`, `a1_frac`, `a2_frac`) read from `exercise_params_active.cfg`. Without it, the original BioGears values are used (`k = 0.025 s⁻¹`, `tau1 ≈ tau2 ≈ 76 s`). |
+| `Energy.cpp`, `Nervous.cpp` | Exercise intensity as a fraction of VO₂ reserve, from `exercise_vo2_params.cfg`. |
+| `projects/howto/RealTimeUI` | Real-time driver (engine at 50 Hz) with a web UI: patient selection, exercise/run/cycle, stress, cold face test, sleep, meals, 24 h diary, CSV log, MQTT. |
+| `exercise_params/CfgParameters.py` | Builds a patient's `.cfg` from a database of recorded sessions. |
 
-Building Source
-======
-Refer to our GitHub Wiki for build requirements [here](https://github.com/BioGearsEngine/core/wiki)
+## Requirements
 
+- BioGears build dependencies (CMake ≥ 3.20, C++ compiler, Eigen3, Xerces-C, CodeSynthesis XSD): follow the [BioGears wiki](https://github.com/BioGearsEngine/core/wiki).
+- [Ninja](https://ninja-build.org/).
+- For `CfgParameters.py` only: Python ≥ 3.10 and `pip install numpy pandas scipy scikit-learn matplotlib`.
 
-Structure 
-------------
-The BioGears source is structured as follows:
-- `cmake/` - Custom CMake scripts needed by the build system, including some JAVA search behavior overrides
-  - `common/` - package files for common CMake deps
-  - `toolchains/` - Templates for CMake toolchain files
-- `share/` - Non-source files
-  - `data/` - BioGears configuration files for various scenarios 
-  - `doc/` - BioGears documentation files (doxygen, markdown, ...)
-  - `etc/` - Other
-  - `xsd/` - XSD definition files for the Common Data Model
-- `projects/`
-  - `biogears` - Main Engine Source for building libbiogears libbiogears-cdm
-    - `swig_bindings` - Templates for generating language bindings using swig 
-  - `biogears-common` - Helper framework for c++ with no third party dependencies
-  - `bg-cli` - Primary Command Line Utility for using BioGears 
-  - `howto/` - libbiogears SDK examples
-  - `unit/`  - Unit test harness used for testing libbiogears components
-  - `zip/`   - Self hosted copy of https://github.com/nmoinvaz/minizip. A bg-cli third part dep
-  
+## Build and run
 
+First time, from the repository root:
 
-Citing BioGears 
-------------
-If you'd like to use BioGears in your research, we ask that you cite the following publication:
+```bash
+mkdir build && cd build
+cmake -G "Ninja" -DCMAKE_INSTALL_PREFIX=/opt/biogears/usr \
+      -DCMAKE_PREFIX_PATH='/usr/local/opt' \
+      -DBiogears_BUILD_HOWTOS=ON \
+      ..
+ninja howto-realtimeui
+cd outputs/Release/bin
+./howto-realtimeui
+```
 
-[![DOI](https://joss.theoj.org/papers/10.21105/joss.02645/status.svg)](https://doi.org/10.21105/joss.02645)
+Then open **http://localhost:8000** in your browser.
 
-We have made available to the medical simulation community a large set of burn injury physiology data, hosted on Zenodo. We have listed this dataset under the creative commons 4.0 license so that it be used for any reason you may deem fit. We only ask that any results properly cite the above article and the database DOI: 
+`CMAKE_PREFIX_PATH` is where the dependencies are installed (`/usr/local/opt` for Homebrew on Intel Macs, `/opt/homebrew/opt` on Apple Silicon).
+Later runs: `cd build/outputs/Release/bin && ./howto-realtimeui` (rebuild with `ninja howto-realtimeui` after code changes).
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.4606078.svg)](https://doi.org/10.5281/zenodo.4606078)
+## Personalized exercise parameters
 
-## Release Notes 
+```bash
+cd exercise_params
+python3 CfgParameters.py
+```
 
-### 8.2.0 (January 2025)
-- Marshall / UnMarshall code migrated from Load/UnLoad functions to private API
-- Additioanl Unit Test for all Seralization code
-- Equality operators
-- Refactored SEScalarTypes
-- Added Enums for all CDM Enums
-- Seperated SESubstance between Definition and State
-- ~~~~
-### 8.0.0 
-- Modified Scenario CDM to require <ACTIONS> Tag around individual actions
-- Allowed import of external ActionList and DataRequestList
-- Updated CMAKE to minimum 3.20
-- Improved various features
+The script asks for the database path, the target patient (age, sex, weight, height, optional fat/muscle %) and the search tolerances (default ±10 yr, ±15 kg, ±15 cm). It selects similar subjects, fits their heart-rate kinetics and writes to `exercise_params/`:
 
-### 7.6.0
-- Improved SWIG bindings
-- Improved Various Models
+- `exercise_params_active_<Sex>_<age>yr_<weight>kg.cfg`: engine parameters (cohort median)
+- `biogears_params_<sex>_<age>yr_<weight>kg.json` (optional): all extracted parameters.
 
+If no subject matches, the tolerances are doubled and the sex filter is dropped; this is recorded in the `.cfg` header.
 
-Programmatics
-===============
-BioGears is partially funded through DARPA under   HR0011-23-C-0129
-Originally developed under the TATRC funded project: W81XWH-13-2-0068
-it has additionally been developed under the following contracts:
- - W81XWH-17-C-0172
- - W911NF-17-D-0006
- - W81XWH-18-C-0169
+**Database** (SQLite, not distributed):
 
-Disclaimer:
+| Table | Columns |
+|---|---|
+| `SUBJECT` | `patient_id, age, height, weight, sex, fat_percentage, muscle_percentage` |
+| `DATA_TYPE` | `sensor_id, name, unit` |
+| `SESSION` | `session_id, patient_id, sensor_id, activity, value, timestamp` (s) |
 
-This work is supported by the US Army Medical Research and Materiel Command. The views, opinions and/or findings contained in this report are those of the author(s) and should not be construed as an official Department of the Army position, policy, or decision unless so designated by other documentation.
-BioGears is released under the Apache 2.0 License.
+The fits use the activities `Baseline` (resting HR) and `high exercise` (HR max and rise). The HR sensor name must contain `heart`.
 
-BioGears has Publication papers and abstracts on several systems and clinical scenarios.
+**Loading a `.cfg` in the engine.** The engine reads `exercise_params_active.cfg` and `exercise_vo2_params.cfg` from its working directory, once per run:
 
-Additional Information
-======================
+```bash
+cp exercise_params/exercise_params_active_Male_44_Normal.cfg build/outputs/Release/bin/exercise_params_active.cfg
+cp exercise_vo2_params.cfg build/outputs/Release/bin/
+```
 
-Code of Conduct
-------------------
-We support the [contributor covenant](https://github.com/BioGearsEngine/Engine/blob/master/CODE_OF_CONDUCT.md) and the scope and enforcement it details. We reserve the right of enforcement that we feel is appropriate given the nature of the offense up to and including a permanent ban from the project.
+Restart `howto-realtimeui` after replacing the file. If a file is missing, the original BioGears values are used.
 
+## Repository layout (PhysTwin additions)
 
-Contributing 
--------------
-Details will be filled in shortly. In the meantime, if you have a contribution or issue to post/push feel free to contact biogears@ara.com with the details. 
+```
+exercise_params/                 CfgParameters.py and generated .cfg files
+exercise_vo2_params.cfg          VO2 parameters read by the engine
+projects/howto/RealTimeUI/       real-time driver and web UI
+projects/biogears/libBiogears/   engine (modified Nervous.cpp, Energy.cpp)
+share/data/patients/             patient definitions (.xml) listed in the UI
+```
 
-You can access our public Slack through our [development website](https://www.biogears.dev/).
+## License and citation
 
-Additional Documentation
---------------------------
-For more detailed documentation including model discussions and implementation details can be found at www.BioGearsEngine.com
+Apache 2.0 (`LICENSE.txt`), as BioGears. If you use this work, please also cite BioGears: [doi:10.21105/joss.02645](https://doi.org/10.21105/joss.02645).
