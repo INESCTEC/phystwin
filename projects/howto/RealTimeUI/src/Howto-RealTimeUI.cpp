@@ -25,7 +25,7 @@
 #include <biogears/string/manipulation.h>
 
 #include <algorithm>
-#include <atomic>
+#include <atomic> 
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -78,7 +78,7 @@ constexpr double kStressEpiBolus_ug_per_severity = 1.5;   // ug por unidade de s
 constexpr double kStressEpiBolus_conc_ug_per_mL  = 0.1;   // = scenario padrao BG
 
 static const bool        params_calculated = true;
-static const char* const kExerciseParamsDir = "/Users/lucasteixeira/Desktop/PhysTwin/core_V5/exercise_params";
+static const char* const kExerciseParamsDir = "phystwin/exercise_params";
 constexpr const char* kDefaultPatientXml = "patient/Male_25_Normal.xml";
 
 constexpr const char* kPatientDirCandidates[] = {
@@ -87,7 +87,7 @@ constexpr const char* kPatientDirCandidates[] = {
   "../../runtime/patients",                        // relativo a outputs/Release/bin/
   "../../../runtime/patients",
   "../../../../runtime/patients",
-  "/Users/lucasteixeira/Desktop/PhysTwin/core_V5/build_V5/runtime/patients",
+  "phystwin/build/runtime/patients",
 
 };
 

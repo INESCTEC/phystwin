@@ -2,13 +2,12 @@
 
 PhysTwin is a modified [BioGears®](https://github.com/BioGearsEngine/core) physiology engine for **non-clinical scenarios**: exercise, cold face test, acute stress and sleep. Exercise heart-rate kinetics are personalized from recorded data, and the engine runs in real time behind a browser UI.
 
-Developed in the MSc thesis *Human physiological simulator: Towards a personalized digital-twin human simulator for different scenarios* (Lucas Teixeira, Engineering Physics).
 
 ## What changed from BioGears
 
 | Component | Change |
 |---|---|
-| `Nervous.cpp` | HR rise (first order, rate `k_rise`) and bi-exponential recovery (`tau1`, `tau2`, `a1_frac`, `a2_frac`) read from `exercise_params_active.cfg`. Without it, the original BioGears values are used (`k = 0.025 s⁻¹`, `tau1 ≈ tau2 ≈ 76 s`). |
+| `Nervous.cpp` | HR rise (first order, rate `k_rise`) and bi-exponential recovery (`tau1`, `tau2`, `a1_frac`, `a2_frac`) read from `exercise_params_active.cfg`. |
 | `Energy.cpp`, `Nervous.cpp` | Exercise intensity as a fraction of VO₂ reserve, from `exercise_vo2_params.cfg`. |
 | `projects/howto/RealTimeUI` | Real-time driver (engine at 50 Hz) with a web UI: patient selection, exercise/run/cycle, stress, cold face test, sleep, meals, 24 h diary, CSV log, MQTT. |
 | `exercise_params/CfgParameters.py` | Builds a patient's `.cfg` from a database of recorded sessions. |
